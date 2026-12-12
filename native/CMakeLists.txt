@@ -1,7 +1,0 @@
-cmake_minimum_required(VERSION 3.22.1)
-project(PhantomGTagInfo LANGUAGES CXX)
-add_library(phantom_gtag_info SHARED src/main.cpp)
-target_compile_features(phantom_gtag_info PRIVATE cxx_std_17)
-target_compile_options(phantom_gtag_info PRIVATE -fvisibility=hidden -Wall -Wextra)
-find_library(log-lib log)
-target_link_libraries(phantom_gtag_info ${log-lib})
