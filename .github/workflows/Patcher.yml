@@ -15,75 +15,64 @@ jobs:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
-      # Get repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # Node.js
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
 
-      # Java
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      # Accept Android licences
-      - name: Accept Android SDK licences
-        run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
-
-      # Install Android SDK
-      - name: Install Android SDK packages
-        run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
-
-      # Install project and Capacitor dependencies
       - name: Install dependencies
         run: |
           npm install
           npm install @capacitor/core @capacitor/cli @capacitor/android
 
-      # Check Capacitor configuration
-      - name: Check Capacitor configuration
+      - name: Create Capacitor configuration
         run: |
-          if [ ! -f capacitor.config.ts ] && \
-             [ ! -f capacitor.config.json ] && \
-             [ ! -f capacitor.config.js ]; then
-            echo "ERROR: Capacitor configuration file is missing."
-            exit 1
-          fi
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.phantom.questpatcher",
+            "appName": "Quest Patcher",
+            "webDir": "dist"
+          }
+          EOF
 
-      # Build TypeScript
-      - name: Build TypeScript app
+      - name: Build TypeScript
         run: npm run build
 
-      # Sync Android
-      - name: Sync Capacitor Android
+      - name: Install Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Add Android platform if missing
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+
+      - name: Sync Android
         run: npx cap sync android
 
-      # Check Android project
-      - name: Check Android project
-        run: |
-          test -f android/gradlew
-          chmod +x android/gradlew
-
-      # Build APK
       - name: Build APK
         working-directory: android
-        run: ./gradlew assembleDebug --stacktrace
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
 
-      # Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Quest-Patcher-APK
+          name: Phantom-Quest-Patcher
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
