@@ -1,638 +1,246 @@
 name: Build Phantom Patcher APK
 
 on:
-  workflow_dispatch:
-  push:
-    branches:
-      - main
+workflow_dispatch:
+push:
+branches:
+- main
 
 permissions:
-  contents: read
+contents: read
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-
-    steps:
-
-      # ============================================================
-      # CHECKOUT
-      # ============================================================
-
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-
-      # ============================================================
-      # NODE
-      # ============================================================
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-
-      # ============================================================
-      # JAVA
-      # ============================================================
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-
-
-      # ============================================================
-      # ANDROID SDK
-      # ============================================================
-
-      - name: Accept Android SDK licences
-        run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
-
-
-      - name: Install Android SDK packages
-        run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
-
-
-      # ============================================================
-      # NODE DEPENDENCIES
-      # ============================================================
-
-      - name: Install dependencies
-        run: |
-          if [ -f package.json ]; then
-            npm install
-          else
-            echo "No package.json found."
-            echo "Creating a minimal package.json."
-            npm init -y
-          fi
-
-          npm install @capacitor/core@latest
-          npm install @capacitor/cli@latest
-          npm install @capacitor/android@latest
-
-
-      # ============================================================
-      # BUILD TYPESCRIPT
-      # ============================================================
-
-      - name: Build TypeScript
-        run: |
-          if npm run | grep -q "build"; then
-            npm run build
-          else
-            echo "No build script found."
-            echo "Continuing with generated web entry point."
-          fi
-
-
-      # ============================================================
-      # CREATE WEB ASSETS
-      # ============================================================
-
-      - name: Prepare web assets
-        run: |
-          mkdir -p dist
-
-          if [ ! -f dist/index.html ]; then
-            echo "dist/index.html not found."
-            echo "Creating Capacitor web entry point."
-
-            cat > dist/index.html <<'EOF'
-          <!DOCTYPE html>
-          <html lang="en">
-          <head>
-            <meta charset="UTF-8">
-
-            <meta
-              name="viewport"
-              content="width=device-width,
-              initial-scale=1.0,
-              maximum-scale=1.0,
-              user-scalable=no"
-            >
-
-            <meta name="theme-color" content="#111111">
-
-            <title>Phantom Patcher</title>
-
-            <style>
-              * {
-                box-sizing: border-box;
-              }
-
-              html,
-              body {
-                width: 100%;
-                height: 100%;
-                margin: 0;
-                padding: 0;
-                background: #111111;
-                color: #ffffff;
-                font-family:
-                  Arial,
-                  Helvetica,
-                  sans-serif;
-                overflow: hidden;
-              }
-
-              body {
-                display: flex;
-                flex-direction: column;
-              }
-
-              .header {
-                height: 64px;
-                min-height: 64px;
-                display: flex;
-                align-items: center;
-                padding: 0 20px;
-                background: #181818;
-                border-bottom: 1px solid #303030;
-                font-size: 20px;
-                font-weight: 700;
-                letter-spacing: 1px;
-              }
-
-              .logo {
-                margin-right: 12px;
-              }
-
-              .tabs {
-                height: 54px;
-                min-height: 54px;
-                display: flex;
-                background: #151515;
-                border-bottom: 1px solid #303030;
-              }
-
-              .tab {
-                flex: 1;
-                border: 0;
-                background: transparent;
-                color: #999999;
-                font-size: 16px;
-                font-weight: 700;
-              }
-
-              .tab.active {
-                color: #ffffff;
-                border-bottom: 3px solid #ffffff;
-              }
-
-              .content {
-                flex: 1;
-                overflow: auto;
-                padding: 18px;
-              }
-
-              .panel {
-                max-width: 800px;
-                margin: 0 auto;
-              }
-
-              .card {
-                background: #1b1b1b;
-                border: 1px solid #303030;
-                border-radius: 12px;
-                padding: 18px;
-                margin-bottom: 16px;
-              }
-
-              .title {
-                font-size: 18px;
-                font-weight: 700;
-                margin-bottom: 14px;
-              }
-
-              .label {
-                display: block;
-                color: #aaaaaa;
-                font-size: 13px;
-                margin-bottom: 7px;
-              }
-
-              select,
-              input {
-                width: 100%;
-                height: 48px;
-                padding: 0 14px;
-                background: #101010;
-                border: 1px solid #3a3a3a;
-                border-radius: 8px;
-                color: #ffffff;
-                font-size: 15px;
-                outline: none;
-              }
-
-              .button {
-                width: 100%;
-                min-height: 50px;
-                border: 0;
-                border-radius: 9px;
-                background: #ffffff;
-                color: #111111;
-                font-size: 15px;
-                font-weight: 700;
-                margin-top: 14px;
-              }
-
-              .button.secondary {
-                background: #292929;
-                color: #ffffff;
-                border: 1px solid #444444;
-              }
-
-              .log {
-                min-height: 160px;
-                background: #0b0b0b;
-                border: 1px solid #303030;
-                border-radius: 8px;
-                padding: 12px;
-                color: #bdbdbd;
-                font-family: monospace;
-                font-size: 12px;
-                white-space: pre-wrap;
-              }
-
-              .files {
-                display: none;
-              }
-
-              .files.active {
-                display: block;
-              }
-
-              .patcher {
-                display: block;
-              }
-
-              .patcher.hidden {
-                display: none;
-              }
-
-              .file-path {
-                margin-bottom: 12px;
-              }
-
-              .file-list {
-                background: #101010;
-                border: 1px solid #303030;
-                border-radius: 8px;
-                overflow: hidden;
-              }
-
-              .file {
-                padding: 14px;
-                border-bottom: 1px solid #292929;
-              }
-
-              .file:last-child {
-                border-bottom: 0;
-              }
-
-              .empty {
-                text-align: center;
-                color: #777777;
-                padding: 35px 10px;
-              }
-            </style>
-          </head>
-
-          <body>
-
-            <header class="header">
-              <span class="logo">◉</span>
-              QUEST PATCHER
-            </header>
-
-            <nav class="tabs">
-              <button
-                id="patcherTab"
-                class="tab active"
-                type="button"
-              >
-                PATCHER
-              </button>
-
-              <button
-                id="filesTab"
-                class="tab"
-                type="button"
-              >
-                FILES
-              </button>
-            </nav>
-
-            <main class="content">
-
-              <section
-                id="patcher"
-                class="panel patcher"
-              >
-
-                <div class="card">
-
-                  <div class="title">
-                    Target Application
-                  </div>
-
-                  <label class="label">
-                    Game / APK
-                  </label>
-
-                  <select id="game">
-                    <option value="">
-                      Select an application
-                    </option>
-                  </select>
-
-                  <button
-                    id="selectGame"
-                    class="button secondary"
-                    type="button"
-                  >
-                    SELECT APPLICATION
-                  </button>
-
-                </div>
-
-                <div class="card">
-
-                  <div class="title">
-                    Mod Library
-                  </div>
-
-                  <label class="label">
-                    Mod file
-                  </label>
-
-                  <input
-                    id="mod"
-                    type="file"
-                    accept=".so,.zip,.qmod"
-                  >
-
-                  <button
-                    id="patch"
-                    class="button"
-                    type="button"
-                  >
-                    PATCH SELECTED APP
-                  </button>
-
-                </div>
-
-                <div class="card">
-
-                  <div class="title">
-                    Status
-                  </div>
-
-                  <div id="log" class="log">
-          Phantom Patcher ready.
-          Select an application and mod to begin.
-                  </div>
-
-                </div>
-
-              </section>
-
-
-              <section
-                id="files"
-                class="panel files"
-              >
-
-                <div class="card">
-
-                  <div class="title">
-                    Files
-                  </div>
-
-                  <input
-                    id="path"
-                    class="file-path"
-                    value="/sdcard/"
-                    readonly
-                  >
-
-                  <div class="file-list">
-
-                    <div class="file">
-                      📁 Android
-                    </div>
-
-                    <div class="file">
-                      📁 Download
-                    </div>
-
-                    <div class="file">
-                      📁 Mods
-                    </div>
-
-                    <div class="file">
-                      📁 QuestPatcher
-                    </div>
-
-                    <div class="empty">
-                      File browser ready
-                    </div>
-
-                  </div>
-
-                  <button
-                    class="button secondary"
-                    type="button"
-                    onclick="document.getElementById('filePicker').click()"
-                  >
-                    SELECT FILE
-                  </button>
-
-                  <input
-                    id="filePicker"
-                    type="file"
-                    hidden
-                  >
-
-                </div>
-
-              </section>
-
-            </main>
-
-            <script>
-              const patcherTab =
-                document.getElementById("patcherTab");
-
-              const filesTab =
-                document.getElementById("filesTab");
-
-              const patcher =
-                document.getElementById("patcher");
-
-              const files =
-                document.getElementById("files");
-
-              const log =
-                document.getElementById("log");
-
-              patcherTab.addEventListener(
-                "click",
-                () => {
-                  patcherTab.classList.add("active");
-                  filesTab.classList.remove("active");
-
-                  patcher.classList.remove("hidden");
-                  files.classList.remove("active");
-                }
-              );
-
-              filesTab.addEventListener(
-                "click",
-                () => {
-                  filesTab.classList.add("active");
-                  patcherTab.classList.remove("active");
-
-                  patcher.classList.add("hidden");
-                  files.classList.add("active");
-                }
-              );
-
-              document
-                .getElementById("selectGame")
-                .addEventListener(
-                  "click",
-                  () => {
-                    log.textContent =
-                      "Application selection opened.";
-                  }
-                );
-
-              document
-                .getElementById("patch")
-                .addEventListener(
-                  "click",
-                  () => {
-                    log.textContent =
-                      "Patch operation requested.\\n" +
-                      "Select an application and mod first.";
-                  }
-                );
-            </script>
-
-          </body>
-          </html>
-          EOF
-          fi
-
-          test -f dist/index.html
-
-          echo "Web assets ready:"
-          ls -lah dist
-
-
-      # ============================================================
-      # CAPACITOR CONFIG
-      # ============================================================
-
-      - name: Create Capacitor configuration
-        run: |
-          cat > capacitor.config.json <<'EOF'
-          {
-            "appId": "com.phantom.questpatcher",
-            "appName": "Phantom Patcher",
-            "webDir": "dist"
+build:
+runs-on: ubuntu-latest
+
+env:
+  ANDROID_HOME: /usr/local/lib/android/sdk
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
+steps:
+  # Checkout
+  - name: Checkout repository
+    uses: actions/checkout@v4
+
+  # Node 24 - fixes Capacitor CLI requirement
+  - name: Set up Node.js
+    uses: actions/setup-node@v4
+    with:
+      node-version: 24
+
+  # Java 21
+  - name: Set up Java
+    uses: actions/setup-java@v4
+    with:
+      distribution: temurin
+      java-version: 21
+
+  # Verify versions
+  - name: Verify build environment
+    run: |
+      node --version
+      npm --version
+      java -version
+
+  # Install dependencies
+  - name: Install dependencies
+    run: |
+      npm install
+      npm install @capacitor/core@latest
+      npm install @capacitor/cli@latest
+      npm install @capacitor/android@latest
+
+  # Build TypeScript
+  - name: Build TypeScript
+    run: |
+      if npm run | grep -qE '^[[:space:]]+build'; then
+        npm run build
+      else
+        echo "No build script found."
+      fi
+
+  # Prepare web assets
+  - name: Prepare web assets
+    run: |
+      mkdir -p dist
+
+      if [ ! -f dist/index.html ]; then
+        echo "Creating fallback web entry point."
+
+        cat > dist/index.html <<'EOF'
+      <!DOCTYPE html>
+      <html lang="en">
+      <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <meta name="theme-color" content="#111111">
+        <title>Phantom Patcher</title>
+        <style>
+          * { box-sizing: border-box; }
+          body {
+            margin: 0;
+            background: #111;
+            color: white;
+            font-family: Arial, sans-serif;
           }
-          EOF
+          header {
+            padding: 20px;
+            background: #191919;
+            font-size: 21px;
+            font-weight: bold;
+          }
+          nav {
+            display: flex;
+            background: #181818;
+          }
+          nav button {
+            flex: 1;
+            padding: 17px;
+            background: transparent;
+            border: 0;
+            color: white;
+            font-weight: bold;
+          }
+          main { padding: 18px; }
+          .card {
+            background: #202020;
+            padding: 18px;
+            margin-bottom: 15px;
+            border-radius: 12px;
+          }
+          button, select, input {
+            width: 100%;
+            padding: 14px;
+            margin-top: 12px;
+            border-radius: 8px;
+            border: 1px solid #444;
+          }
+          button {
+            background: white;
+            color: black;
+            font-weight: bold;
+          }
+          .files { display: none; }
+        </style>
+      </head>
+      <body>
+        <header>QUEST PATCHER</header>
+        <nav>
+          <button onclick="showTab('patcher')">PATCHER</button>
+          <button onclick="showTab('files')">FILES</button>
+        </nav>
+        <main>
+          <section id="patcher">
+            <div class="card">
+              <h3>Target Application</h3>
+              <select id="game">
+                <option value="">Select application</option>
+              </select>
+            </div>
+            <div class="card">
+              <h3>Mod Library</h3>
+              <input id="mod" type="file" accept=".so,.zip,.qmod">
+              <button onclick="patch()">PATCH SELECTED APP</button>
+            </div>
+            <div class="card">
+              <h3>Status</h3>
+              <pre id="log">Phantom Patcher ready.</pre>
+            </div>
+          </section>
+          <section id="files" class="files">
+            <div class="card">
+              <h3>Files</h3>
+              <input type="file">
+            </div>
+          </section>
+        </main>
+        <script>
+          function showTab(tab) {
+            document.getElementById('patcher').style.display =
+              tab === 'patcher' ? 'block' : 'none';
+            document.getElementById('files').style.display =
+              tab === 'files' ? 'block' : 'none';
+          }
+          function patch() {
+            document.getElementById('log').textContent =
+              'Select an application and mod to continue.';
+          }
+        </script>
+      </body>
+      </html>
+      EOF
+      fi
 
-          cat capacitor.config.json
+      test -f dist/index.html
+      echo "Web assets ready."
 
+  # Capacitor configuration
+  - name: Configure Capacitor
+    run: |
+      cat > capacitor.config.json <<'EOF'
+      {
+        "appId": "com.phantom.questpatcher",
+        "appName": "Phantom Patcher",
+        "webDir": "dist"
+      }
+      EOF
 
-      # ============================================================
-      # CREATE ANDROID PROJECT
-      # ============================================================
+  # Android SDK licences
+  - name: Accept Android licences
+    run: |
+      yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
 
-      - name: Add Android platform
-        run: |
-          if [ ! -d android ]; then
-            npx cap add android
-          else
-            echo "Android project already exists."
-          fi
+  # Android SDK packages
+  - name: Install Android SDK
+    run: |
+      "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+        "platform-tools" \
+        "platforms;android-35" \
+        "build-tools;35.0.0"
 
+  # Add Android
+  - name: Add Android platform
+    run: |
+      if [ ! -d android ]; then
+        npx cap add android
+      else
+        echo "Android directory already exists."
+      fi
 
-      # ============================================================
-      # CAPACITOR SYNC
-      # ============================================================
+  # Sync
+  - name: Sync Capacitor Android
+    run: |
+      npx cap sync android
 
-      - name: Sync Capacitor Android
-        run: |
-          npx cap sync android
+  # Verify project
+  - name: Verify Android project
+    run: |
+      test -f android/gradlew
+      test -d android/app
+      chmod +x android/gradlew
 
+  # Build APK
+  - name: Build Debug APK
+    working-directory: android
+    run: |
+      ./gradlew assembleDebug --stacktrace
 
-      # ============================================================
-      # VERIFY ANDROID
-      # ============================================================
+  # Verify APK
+  - name: Verify APK
+    run: |
+      APK="android/app/build/outputs/apk/debug/app-debug.apk"
 
-      - name: Verify Android project
-        run: |
-          test -f android/gradlew
-          test -f android/settings.gradle || \
-          test -f android/settings.gradle.kts
-          test -d android/app
+      if [ ! -f "$APK" ]; then
+        echo "APK was not generated."
+        exit 1
+      fi
 
-          chmod +x android/gradlew
+      ls -lh "$APK"
 
-          echo "Android project verified."
-
-
-      # ============================================================
-      # BUILD APK
-      # ============================================================
-
-      - name: Build Debug APK
-        working-directory: android
-        run: |
-          ./gradlew assembleDebug --stacktrace
-
-
-      # ============================================================
-      # VERIFY APK
-      # ============================================================
-
-      - name: Verify APK
-        run: |
-          APK="android/app/build/outputs/apk/debug/app-debug.apk"
-
-          if [ ! -f "$APK" ]; then
-            echo "ERROR: APK was not generated."
-            exit 1
-          fi
-
-          echo "APK successfully created:"
-          ls -lh "$APK"
-
-
-      # ============================================================
-      # UPLOAD APK
-      # ============================================================
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Phantom-Patcher-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+  # Upload APK
+  - name: Upload APK
+    uses: actions/upload-artifact@v4
+    with:
+      name: Phantom-Patcher-APK
+      path: android/app/build/outputs/apk/debug/app-debug.apk
+      if-no-files-found: error
