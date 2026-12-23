@@ -1,4 +1,4 @@
-name: Build Phantom Patcher APK
+name: Build Quest Patcher APK
 
 on:
   workflow_dispatch:
@@ -6,79 +6,62 @@ on:
     branches:
       - main
 
-permissions:
-  contents: read
-
 jobs:
   build:
-    name: Build Android APK
     runs-on: ubuntu-latest
 
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
     steps:
-      # Get repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # Node.js
-      - name: Setup Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
 
-      # Java
-      - name: Setup Java 17
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      # Android SDK
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      # Accept SDK licences
       - name: Accept Android SDK licences
-        run: yes | sdkmanager --licenses || true
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
 
-      # Install Android SDK packages
       - name: Install Android SDK packages
         run: |
-          sdkmanager "platform-tools"
-          sdkmanager "platforms;android-35"
-          sdkmanager "build-tools;35.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
-      # Install dependencies
-      - name: Install npm dependencies
+      - name: Install dependencies
         run: npm install
 
-      # Build TypeScript
-      - name: Build TypeScript application
+      - name: Build TypeScript app
         run: npm run build
 
-      # Capacitor
-      - name: Sync Capacitor
+      - name: Sync Capacitor Android
         run: npx cap sync android
 
-      # Check Android project
       - name: Check Android project
         run: |
           test -f android/gradlew
-          test -f android/app/build.gradle || test -f android/app/build.gradle.kts
+          test -f android/build.gradle || test -f android/build.gradle.kts
+          chmod +x android/gradlew
 
-      # Gradle permissions
-      - name: Grant Gradle permissions
-        run: chmod +x android/gradlew
-
-      # Build APK
-      - name: Compile Debug APK
+      - name: Build APK
         working-directory: android
         run: ./gradlew assembleDebug --stacktrace
 
-      # Upload APK
-      - name: Upload Phantom Patcher APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Phantom-Patcher-APK
+          name: Quest-Patcher-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 14
