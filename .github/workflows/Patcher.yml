@@ -1,246 +1,213 @@
 name: Build Phantom Patcher APK
 
 on:
-workflow_dispatch:
-push:
-branches:
-- main
+  workflow_dispatch:
+  push:
+    branches:
+      - main
 
 permissions:
-contents: read
+  contents: read
 
 jobs:
-build:
-runs-on: ubuntu-latest
+  build:
+    runs-on: ubuntu-latest
 
-env:
-  ANDROID_HOME: /usr/local/lib/android/sdk
-  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
-steps:
-  # Checkout
-  - name: Checkout repository
-    uses: actions/checkout@v4
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-  # Node 24 - fixes Capacitor CLI requirement
-  - name: Set up Node.js
-    uses: actions/setup-node@v4
-    with:
-      node-version: 24
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
 
-  # Java 21
-  - name: Set up Java
-    uses: actions/setup-java@v4
-    with:
-      distribution: temurin
-      java-version: 21
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
 
-  # Verify versions
-  - name: Verify build environment
-    run: |
-      node --version
-      npm --version
-      java -version
+      - name: Verify environment
+        run: |
+          node --version
+          npm --version
+          java -version
 
-  # Install dependencies
-  - name: Install dependencies
-    run: |
-      npm install
-      npm install @capacitor/core@latest
-      npm install @capacitor/cli@latest
-      npm install @capacitor/android@latest
+      - name: Install dependencies
+        run: |
+          npm install
+          npm install @capacitor/core @capacitor/cli @capacitor/android
 
-  # Build TypeScript
-  - name: Build TypeScript
-    run: |
-      if npm run | grep -qE '^[[:space:]]+build'; then
-        npm run build
-      else
-        echo "No build script found."
-      fi
+      - name: Build TypeScript
+        run: |
+          if npm run | grep -qE '^[[:space:]]+build'; then
+            npm run build
+          else
+            echo "No build script found."
+          fi
 
-  # Prepare web assets
-  - name: Prepare web assets
-    run: |
-      mkdir -p dist
+      - name: Prepare web assets
+        run: |
+          mkdir -p dist
 
-      if [ ! -f dist/index.html ]; then
-        echo "Creating fallback web entry point."
+          if [ ! -f dist/index.html ]; then
+            cat > dist/index.html <<'EOF'
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <meta name="theme-color" content="#111111">
+            <title>Phantom Patcher</title>
+            <style>
+              * { box-sizing: border-box; }
+              body {
+                margin: 0;
+                background: #111;
+                color: white;
+                font-family: Arial, sans-serif;
+              }
+              header {
+                padding: 20px;
+                background: #191919;
+                font-size: 21px;
+                font-weight: bold;
+              }
+              nav { display: flex; background: #181818; }
+              nav button {
+                flex: 1;
+                padding: 17px;
+                background: transparent;
+                border: 0;
+                color: white;
+                font-weight: bold;
+              }
+              main { padding: 18px; }
+              .card {
+                background: #202020;
+                padding: 18px;
+                margin-bottom: 15px;
+                border-radius: 12px;
+              }
+              button, select, input {
+                width: 100%;
+                padding: 14px;
+                margin-top: 12px;
+                border-radius: 8px;
+                border: 1px solid #444;
+              }
+              button {
+                background: white;
+                color: black;
+                font-weight: bold;
+              }
+              #files { display: none; }
+            </style>
+          </head>
+          <body>
+            <header>QUEST PATCHER</header>
+            <nav>
+              <button onclick="showTab('patcher')">PATCHER</button>
+              <button onclick="showTab('files')">FILES</button>
+            </nav>
+            <main>
+              <section id="patcher">
+                <div class="card">
+                  <h3>Target Application</h3>
+                  <select id="game">
+                    <option value="">Select application</option>
+                  </select>
+                </div>
+                <div class="card">
+                  <h3>Mod Library</h3>
+                  <input id="mod" type="file" accept=".so,.zip,.qmod">
+                  <button onclick="patch()">PATCH SELECTED APP</button>
+                </div>
+                <div class="card">
+                  <h3>Status</h3>
+                  <pre id="log">Phantom Patcher ready.</pre>
+                </div>
+              </section>
+              <section id="files">
+                <div class="card">
+                  <h3>Files</h3>
+                  <input type="file">
+                </div>
+              </section>
+            </main>
+            <script>
+              function showTab(tab) {
+                document.getElementById('patcher').style.display =
+                  tab === 'patcher' ? 'block' : 'none';
+                document.getElementById('files').style.display =
+                  tab === 'files' ? 'block' : 'none';
+              }
+              function patch() {
+                document.getElementById('log').textContent =
+                  'Select an application and mod to continue.';
+              }
+            </script>
+          </body>
+          </html>
+          EOF
+          fi
 
-        cat > dist/index.html <<'EOF'
-      <!DOCTYPE html>
-      <html lang="en">
-      <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <meta name="theme-color" content="#111111">
-        <title>Phantom Patcher</title>
-        <style>
-          * { box-sizing: border-box; }
-          body {
-            margin: 0;
-            background: #111;
-            color: white;
-            font-family: Arial, sans-serif;
+          test -f dist/index.html
+
+      - name: Configure Capacitor
+        run: |
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.phantom.questpatcher",
+            "appName": "Phantom Patcher",
+            "webDir": "dist"
           }
-          header {
-            padding: 20px;
-            background: #191919;
-            font-size: 21px;
-            font-weight: bold;
-          }
-          nav {
-            display: flex;
-            background: #181818;
-          }
-          nav button {
-            flex: 1;
-            padding: 17px;
-            background: transparent;
-            border: 0;
-            color: white;
-            font-weight: bold;
-          }
-          main { padding: 18px; }
-          .card {
-            background: #202020;
-            padding: 18px;
-            margin-bottom: 15px;
-            border-radius: 12px;
-          }
-          button, select, input {
-            width: 100%;
-            padding: 14px;
-            margin-top: 12px;
-            border-radius: 8px;
-            border: 1px solid #444;
-          }
-          button {
-            background: white;
-            color: black;
-            font-weight: bold;
-          }
-          .files { display: none; }
-        </style>
-      </head>
-      <body>
-        <header>QUEST PATCHER</header>
-        <nav>
-          <button onclick="showTab('patcher')">PATCHER</button>
-          <button onclick="showTab('files')">FILES</button>
-        </nav>
-        <main>
-          <section id="patcher">
-            <div class="card">
-              <h3>Target Application</h3>
-              <select id="game">
-                <option value="">Select application</option>
-              </select>
-            </div>
-            <div class="card">
-              <h3>Mod Library</h3>
-              <input id="mod" type="file" accept=".so,.zip,.qmod">
-              <button onclick="patch()">PATCH SELECTED APP</button>
-            </div>
-            <div class="card">
-              <h3>Status</h3>
-              <pre id="log">Phantom Patcher ready.</pre>
-            </div>
-          </section>
-          <section id="files" class="files">
-            <div class="card">
-              <h3>Files</h3>
-              <input type="file">
-            </div>
-          </section>
-        </main>
-        <script>
-          function showTab(tab) {
-            document.getElementById('patcher').style.display =
-              tab === 'patcher' ? 'block' : 'none';
-            document.getElementById('files').style.display =
-              tab === 'files' ? 'block' : 'none';
-          }
-          function patch() {
-            document.getElementById('log').textContent =
-              'Select an application and mod to continue.';
-          }
-        </script>
-      </body>
-      </html>
-      EOF
-      fi
+          EOF
 
-      test -f dist/index.html
-      echo "Web assets ready."
+      - name: Accept Android licences
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
 
-  # Capacitor configuration
-  - name: Configure Capacitor
-    run: |
-      cat > capacitor.config.json <<'EOF'
-      {
-        "appId": "com.phantom.questpatcher",
-        "appName": "Phantom Patcher",
-        "webDir": "dist"
-      }
-      EOF
+      - name: Install Android SDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
-  # Android SDK licences
-  - name: Accept Android licences
-    run: |
-      yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+      - name: Add Android platform
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
 
-  # Android SDK packages
-  - name: Install Android SDK
-    run: |
-      "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-        "platform-tools" \
-        "platforms;android-35" \
-        "build-tools;35.0.0"
+      - name: Sync Capacitor Android
+        run: npx cap sync android
 
-  # Add Android
-  - name: Add Android platform
-    run: |
-      if [ ! -d android ]; then
-        npx cap add android
-      else
-        echo "Android directory already exists."
-      fi
+      - name: Verify Android project
+        run: |
+          test -f android/gradlew
+          test -d android/app
+          chmod +x android/gradlew
 
-  # Sync
-  - name: Sync Capacitor Android
-    run: |
-      npx cap sync android
+      - name: Build Debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --stacktrace
 
-  # Verify project
-  - name: Verify Android project
-    run: |
-      test -f android/gradlew
-      test -d android/app
-      chmod +x android/gradlew
+      - name: Verify APK
+        run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
+          ls -lh "$APK"
 
-  # Build APK
-  - name: Build Debug APK
-    working-directory: android
-    run: |
-      ./gradlew assembleDebug --stacktrace
-
-  # Verify APK
-  - name: Verify APK
-    run: |
-      APK="android/app/build/outputs/apk/debug/app-debug.apk"
-
-      if [ ! -f "$APK" ]; then
-        echo "APK was not generated."
-        exit 1
-      fi
-
-      ls -lh "$APK"
-
-  # Upload APK
-  - name: Upload APK
-    uses: actions/upload-artifact@v4
-    with:
-      name: Phantom-Patcher-APK
-      path: android/app/build/outputs/apk/debug/app-debug.apk
-      if-no-files-found: error
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Phantom-Patcher-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
