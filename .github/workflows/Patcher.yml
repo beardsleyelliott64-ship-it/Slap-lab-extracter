@@ -11,7 +11,6 @@ permissions:
 
 jobs:
   build:
-    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
@@ -22,7 +21,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -34,12 +32,12 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Install dependencies
-        run: npm ci
+        run: npm install
 
-      - name: Build TypeScript application
+      - name: Build TypeScript
         run: npm run build
 
-      - name: Sync Capacitor Android
+      - name: Setup Capacitor
         run: npx cap sync android
 
       - name: Grant Gradle permissions
