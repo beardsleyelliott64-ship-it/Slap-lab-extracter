@@ -1,10 +1,13 @@
-name: Build Quest Patcher APK
+name: Build Phantom Quest Patcher APK
 
 on:
   workflow_dispatch:
   push:
     branches:
       - main
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -15,64 +18,111 @@ jobs:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
+      # Download repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # Install Node
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
 
+      # Install Java
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
+      # Install npm dependencies
       - name: Install dependencies
         run: |
           npm install
           npm install @capacitor/core @capacitor/cli @capacitor/android
 
-      - name: Create Capacitor configuration
+      # Build TypeScript application
+      - name: Build TypeScript app
+        run: npm run build
+
+      # Check web build
+      - name: Prepare web assets
+        run: |
+          if [ ! -d dist ]; then
+            echo "ERROR: TypeScript build did not create dist/"
+            exit 1
+          fi
+
+          if [ ! -f dist/index.html ]; then
+            echo "ERROR: dist/index.html is missing."
+            echo "Your build script must generate an index.html file."
+            exit 1
+          fi
+
+      # Configure Capacitor
+      - name: Configure Capacitor
         run: |
           cat > capacitor.config.json <<'EOF'
           {
             "appId": "com.phantom.questpatcher",
-            "appName": "Quest Patcher",
+            "appName": "Phantom Patcher",
             "webDir": "dist"
           }
           EOF
 
-      - name: Build TypeScript
-        run: npm run build
+      # Install Android SDK
+      - name: Accept Android licences
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
 
       - name: Install Android SDK packages
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Add Android platform if missing
+      # Create Android project
+      - name: Add Android platform
         run: |
           if [ ! -d android ]; then
             npx cap add android
           fi
 
-      - name: Sync Android
+      # Synchronise Android
+      - name: Sync Capacitor
         run: npx cap sync android
 
-      - name: Build APK
+      # Verify Android project
+      - name: Check Android project
+        run: |
+          if [ ! -f android/gradlew ]; then
+            echo "ERROR: Android Gradle wrapper missing."
+            exit 1
+          fi
+
+          chmod +x android/gradlew
+
+      # Build APK
+      - name: Build Debug APK
         working-directory: android
         run: |
-          chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
 
+      # Verify APK
+      - name: Verify APK
+        run: |
+          if [ ! -f android/app/build/outputs/apk/debug/app-debug.apk ]; then
+            echo "ERROR: APK was not generated."
+            exit 1
+          fi
+
+          ls -lh android/app/build/outputs/apk/debug/app-debug.apk
+
+      # Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Phantom-Quest-Patcher
+          name: Phantom-Patcher-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
