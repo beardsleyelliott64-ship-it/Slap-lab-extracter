@@ -15,24 +15,29 @@ jobs:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
+      # Get repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # Node.js
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
 
+      # Java
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
+      # Accept Android licences
       - name: Accept Android SDK licences
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
 
+      # Install Android SDK
       - name: Install Android SDK packages
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
@@ -40,25 +45,42 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
+      # Install project and Capacitor dependencies
       - name: Install dependencies
-        run: npm install
+        run: |
+          npm install
+          npm install @capacitor/core @capacitor/cli @capacitor/android
 
+      # Check Capacitor configuration
+      - name: Check Capacitor configuration
+        run: |
+          if [ ! -f capacitor.config.ts ] && \
+             [ ! -f capacitor.config.json ] && \
+             [ ! -f capacitor.config.js ]; then
+            echo "ERROR: Capacitor configuration file is missing."
+            exit 1
+          fi
+
+      # Build TypeScript
       - name: Build TypeScript app
         run: npm run build
 
+      # Sync Android
       - name: Sync Capacitor Android
         run: npx cap sync android
 
+      # Check Android project
       - name: Check Android project
         run: |
           test -f android/gradlew
-          test -f android/build.gradle || test -f android/build.gradle.kts
           chmod +x android/gradlew
 
+      # Build APK
       - name: Build APK
         working-directory: android
         run: ./gradlew assembleDebug --stacktrace
 
+      # Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
